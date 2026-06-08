@@ -1,0 +1,52 @@
+services:
+  mysql:
+    image: mysql:8
+    environment:
+      MYSQL_DATABASE: ecommerce_db
+      MYSQL_ROOT_PASSWORD: secret
+    ports: ["3306:3306"]
+    volumes: [mysql_data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      retries: 5
+
+  mongodb:
+    image: mongo:7
+    ports: ["27017:27017"]
+    volumes: [mongo_data:/data/db]
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+
+  laravel:
+    build: ./backend-laravel
+    ports: ["8000:8000"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    env_file: ./backend-laravel/.env
+    command: >
+      sh -c "php artisan migrate --force &&
+             php artisan db:seed --force &&
+             php artisan serve --host=0.0.0.0 --port=8000"
+
+  node:
+    build: ./backend-node
+    ports: ["4000:4000"]
+    depends_on: [mongodb, redis]
+    env_file: ./backend-node/.env
+
+  frontend:
+    build: ./frontend
+    ports: ["3000:3000"]
+    depends_on: [laravel, node]
+    env_file: ./frontend/.env.local
+
+volumes:
+  mysql_data:
+  mongo_data:
